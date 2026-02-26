@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Информационная система деканата{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <h1>Информационная система <span>Деканат</span></h1>
+            </div>
+            {% if is_authenticated %}
+            <div class="user-info">
+                <span>Декан: {{ dean_name }}</span>
+                <button class="logout-btn" onclick="logout()">Выход</button>
+            </div>
+            {% endif %}
+        </header>
+
+        {% if is_authenticated %}
+        <nav class="main-nav">
+            <ul>
+                <li><a href="/" {% if request.path == '/' %}class="active"{% endif %}>Главная</a></li>
+                <li><a href="/students" {% if request.path == '/students' %}class="active"{% endif %}>Студенты</a></li>
+                <li><a href="/groups" {% if request.path == '/groups' %}class="active"{% endif %}>Группы</a></li>
+                <li><a href="/teachers" {% if request.path == '/teachers' %}class="active"{% endif %}>Преподаватели</a></li>
+                <li><a href="/disciplines" {% if request.path == '/disciplines' %}class="active"{% endif %}>Дисциплины</a></li>
+                <li><a href="/grades" {% if request.path == '/grades' %}class="active"{% endif %}>Успеваемость</a></li>
+                <li><a href="/reports" {% if request.path == '/reports' %}class="active"{% endif %}>Отчёты</a></li>
+            </ul>
+        </nav>
+        {% endif %}
+
+        <div class="content">
+            {% block content %}{% endblock %}
+        </div>
+
+        {% if is_authenticated %}
+        <footer class="app-footer">
+            <p>© 2026 Информационная система деканата. Все права защищены.</p>
+        </footer>
+        {% endif %}
+    </div>
+
+    <!-- Модальные окна будут здесь -->
+    {% block modals %}{% endblock %}
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

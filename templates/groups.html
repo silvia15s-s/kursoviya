@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+
+{% block title %}Группы - Информационная система деканата{% endblock %}
+
+{% block content %}
+<div class="section">
+    <div class="section-header">
+        <h2>Управление учебными группами</h2>
+        <button class="btn" onclick="openModal('groupModal')">Добавить группу</button>
+    </div>
+    <table id="groupsTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Номер группы</th>
+                <th>Курс</th>
+                <th>Количество студентов</th>
+                <th>Староста</th>
+                <th>Дата создания</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Данные будут загружаться через JavaScript -->
+        </tbody>
+    </table>
+</div>
+
+<!-- Карточки групп для быстрого просмотра -->
+<div class="stats-grid" style="margin-top: 20px;" id="groupsStats">
+    <!-- Статистика по группам будет загружаться динамически -->
+</div>
+{% endblock %}
+
+{% block modals %}
+<div id="groupModal" class="modal">
+    <div class="modal-content">
+        <h3>Добавление группы</h3>
+        <div class="form-group">
+            <label>Номер группы</label>
+            <input type="text" id="groupNumber" placeholder="ИС-21" maxlength="10">
+        </div>
+        <div class="form-group">
+            <label>Курс</label>
+            <select id="groupCourse">
+                <option value="1">1 курс</option>
+                <option value="2">2 курс</option>
+                <option value="3">3 курс</option>
+                <option value="4">4 курс</option>
+                <option value="5">5 курс</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Староста</label>
+            <select id="groupHead">
+                <option value="">Не назначен</option>
+                <!-- Студенты будут загружаться динамически -->
+            </select>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-danger" onclick="closeModal('groupModal')">Отмена</button>
+            <button class="btn btn-success" onclick="saveGroup()">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<div id="groupDetailModal" class="modal">
+    <div class="modal-content">
+        <h3 id="detailGroupTitle">Детальная информация о группе</h3>
+        <div id="groupDetails"></div>
+        <div class="modal-actions">
+            <button class="btn" onclick="closeModal('groupDetailModal')">Закрыть</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let students = [];
+    
+    // Загрузка студентов для выпадающего списка старост
+    function loadStudentsForHead() {
+        fetch('/api/students')
+            .then(response => response.json())
+            .then(data => {
+                students = data;
+                const select = document.getElementById('groupHead');
+                select.innerHTML = '<option value="">Не назначен</option>';
+                
+                // Группируем студентов по группам
+                const studentsByGroup = {};
+                data.forEach(student => {
+                    const group = student.group_number || 'Без группы';
+                    if (!studentsByGroup[group]) {
+                        studentsByGroup[group] = [];
+                    }
+                    studentsByGroup[group].push(student);
+                });
+                
+                // Создаем опции с группировкой
+                for (const [group, groupStudents] of Object.entries(studentsByGroup)) {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = group;
+                    
+                    groupStudents.forEach(student => {
+                        const option = document.createElement('option');
+                        option.value = student.id;
+                        option.textContent = `${student.full_name} (${student.record_book_number})`;
+                        optgroup.appendChild(option);
+                    });
+                    
+                    select.appendChild(optgroup);
+                }
+            });
+    }
+    
+    // Загрузка групп
+    function loadGroups() {
+        fetch('/api/groups')
+            .then(response => response.json())
+            .then(data => {
+                const tbody = document.querySelector('#groupsTable tbody');
+                tbody.innerHTML = '';
+                
+                // Статистика по группам
+                const statsGrid = document.getElementById('groupsStats');
+                statsGrid.innerHTML = '';
+                
+                data.forEach(group => {
+                    // Добавляем строку в таблицу
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${group.id}</td>
+                        <td><a href="#" onclick="showGroupDetails(${group.id})">${group.group_number}</a></td>
+                        <td>${group.course}</td>
+                        <td>${group.student_count || 0}</td>
+                        <td>${group.head_name || '—'}</td>
+                        <td>${new Date(group.created_at).toLocaleDateString('ru-RU')}</td>
+                        <td>
+                            <button class="btn" style="padding: 5px 10px;" onclick="editGroup(${group.id})">✏️</button>
+                            <button class="btn btn-danger" style="padding: 5px 10px;" onclick="deleteGroup(${group.id})">🗑️</button>
+                            <button class="btn btn-success" style="padding: 5px 10px;" onclick="showGroupStudents(${group.id})">👥</button>
+                        </td>
+                    `;
+                    
+                    // Добавляем карточку статистики
+                    statsGrid.innerHTML += `
+                        <div class="stat-card" style="background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);">
+                            <h3>${group.group_number}</h3>
+                            <div class="number">${group.student_count || 0}</div>
+                            <div style="font-size: 14px; margin-top: 10px;">
+                                Староста: ${group.head_name || 'не назначен'}<br>
+                                Курс: ${group.course}
+                            </div>
+                        </div>
+                    `;
+                });
+            });
+    }
+    
+    // Сохранение группы
+    function saveGroup() {
+        const data = {
+            group_number: document.getElementById('groupNumber').value,
+            course: parseInt(document.getElementById('groupCourse').value),
+            head_student_id: document.getElementById('groupHead').value || null
+        };
+        
+        if (!data.group_number || !data.course) {
+            alert('Пожалуйста, заполните номер группы и курс');
+            return;
+        }
+        
+        fetch('/api/groups', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success) {
+                closeModal('groupModal');
+                loadGroups();
+                // Очистка формы
+                document.getElementById('groupNumber').value = '';
+                document.getElementById('groupCourse').value = '1';
+                document.getElementById('groupHead').value = '';
+            } else {
+                alert('Ошибка: ' + result.error);
+            }
+        });
+    }
+    
+    // Удаление группы
+    function deleteGroup(id) {
+        if (confirm('Вы уверены, что хотите удалить эту группу? Все студенты будут перемещены в "без группы".')) {
+            fetch(`/api/groups/${id}`, {method: 'DELETE'})
+                .then(response => response.json())
+                .then(result => {
+                    if (result.success) {
+                        loadGroups();
+                    } else {
+                        alert('Ошибка: ' + result.error);
+                    }
+                });
+        }
+    }
+    
+    // Показать детали группы
+    function showGroupDetails(groupId) {
+        fetch(`/api/groups`)
+            .then(response => response.json())
+            .then(groups => {
+                const group = groups.find(g => g.id == groupId);
+                if (group) {
+                    const detailsDiv = document.getElementById('groupDetails');
+                    detailsDiv.innerHTML = `
+                        <table style="margin-top: 10px;">
+                            <tr><th>Параметр</th><th>Значение</th></tr>
+                            <tr><td>ID группы</td><td>${group.id}</td></tr>
+                            <tr><td>Номер группы</td><td>${group.group_number}</td></tr>
+                            <tr><td>Курс</td><td>${group.course}</td></tr>
+                            <tr><td>Количество студентов</td><td>${group.student_count || 0}</td></tr>
+                            <tr><td>Староста</td><td>${group.head_name || 'не назначен'}</td></tr>
+                            <tr><td>Дата создания</td><td>${new Date(group.created_at).toLocaleString('ru-RU')}</td></tr>
+                        </table>
+                    `;
+                    document.getElementById('detailGroupTitle').textContent = `Группа ${group.group_number}`;
+                    openModal('groupDetailModal');
+                }
+            });
+    }
+    
+    // Показать студентов группы
+    function showGroupStudents(groupId) {
+        fetch('/api/students')
+            .then(response => response.json())
+            .then(students => {
+                const groupStudents = students.filter(s => s.group_id == groupId);
+                const groupName = document.querySelector(`#groupsTable tbody tr:nth-child(${groupId}) td:nth-child(2)`).textContent;
+                
+                let studentsList = '<h4>Список студентов:</h4><ul style="margin-top: 10px;">';
+                if (groupStudents.length === 0) {
+                    studentsList += '<li>Нет студентов в этой группе</li>';
+                } else {
+                    groupStudents.forEach(s => {
+                        studentsList += `<li>${s.full_name} (${s.record_book_number})</li>`;
+                    });
+                }
+                studentsList += '</ul>';
+                
+                document.getElementById('groupDetails').innerHTML = studentsList;
+                document.getElementById('detailGroupTitle').textContent = `Группа ${groupName}`;
+                openModal('groupDetailModal');
+            });
+    }
+    
+    // Редактирование группы
+    function editGroup(id) {
+        fetch('/api/groups')
+            .then(response => response.json())
+            .then(groups => {
+                const group = groups.find(g => g.id == id);
+                if (group) {
+                    document.getElementById('groupNumber').value = group.group_number;
+                    document.getElementById('groupCourse').value = group.course;
+                    
+                    // Загружаем студентов и устанавливаем старосту
+                    fetch('/api/students')
+                        .then(response => response.json())
+                        .then(students => {
+                            const select = document.getElementById('groupHead');
+                            select.innerHTML = '<option value="">Не назначен</option>';
+                            
+                            students.forEach(student => {
+                                const option = document.createElement('option');
+                                option.value = student.id;
+                                option.textContent = `${student.full_name} (${student.group_number || 'Без группы'})`;
+                                if (student.id == group.head_student_id) {
+                                    option.selected = true;
+                                }
+                                select.appendChild(option);
+                            });
+                        });
+                    
+                    openModal('groupModal');
+                }
+            });
+    }
+    
+    // Инициализация
+    loadStudentsForHead();
+    loadGroups();
+</script>
+{% endblock %}

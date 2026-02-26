@@ -1,0 +1,406 @@
+{% extends "base.html" %}
+
+{% block title %}Успеваемость - Информационная система деканата{% endblock %}
+
+{% block content %}
+<div class="section">
+    <div class="section-header">
+        <h2>Успеваемость студентов</h2>
+        <button class="btn" onclick="openModal('gradeModal')">Выставить оценки</button>
+    </div>
+    
+    <!-- Фильтры -->
+    <div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
+        <select id="filterGroup" class="form-group" style="width: 200px;" onchange="filterGrades()">
+            <option value="">Все группы</option>
+        </select>
+        
+        <select id="filterDiscipline" class="form-group" style="width: 200px;" onchange="filterGrades()">
+            <option value="">Все дисциплины</option>
+        </select>
+        
+        <select id="filterDate" class="form-group" style="width: 150px;" onchange="filterGrades()">
+            <option value="">За всё время</option>
+            <option value="today">Сегодня</option>
+            <option value="week">Эта неделя</option>
+            <option value="month">Этот месяц</option>
+            <option value="semester">Этот семестр</option>
+        </select>
+        
+        <button class="btn" onclick="resetFilters()">Сбросить фильтры</button>
+    </div>
+    
+    <table id="gradesTable">
+        <thead>
+            <tr>
+                <th>Студент</th>
+                <th>Группа</th>
+                <th>Дисциплина</th>
+                <th>Оценка</th>
+                <th>Статус</th>
+                <th>Дата</th>
+                <th>Преподаватель</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Данные будут загружаться через JavaScript -->
+        </tbody>
+    </table>
+</div>
+
+<!-- Статистика успеваемости -->
+<div class="stats-grid" id="gradeStats">
+    <div class="stat-card" style="background: linear-gradient(135deg, #27ae60 0%, #229954 100%);">
+        <h3>Отличников</h3>
+        <div class="number" id="statsExcellent">0</div>
+    </div>
+    <div class="stat-card" style="background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);">
+        <h3>Хорошистов</h3>
+        <div class="number" id="statsGood">0</div>
+    </div>
+    <div class="stat-card" style="background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);">
+        <h3>Троечников</h3>
+        <div class="number" id="statsSatisfactory">0</div>
+    </div>
+    <div class="stat-card" style="background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);">
+        <h3>Должников</h3>
+        <div class="number" id="statsUnsatisfactory">0</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block modals %}
+<div id="gradeModal" class="modal">
+    <div class="modal-content">
+        <h3>Выставление оценок</h3>
+        <div class="form-group">
+            <label>Студент</label>
+            <select id="gradeStudent">
+                <option value="">Выберите студента</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Дисциплина</label>
+            <select id="gradeDiscipline">
+                <option value="">Выберите дисциплину</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Оценка</label>
+            <select id="gradeValue">
+                <option value="5">Отлично (5)</option>
+                <option value="4">Хорошо (4)</option>
+                <option value="3">Удовлетворительно (3)</option>
+                <option value="2">Неудовлетворительно (2)</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Дата</label>
+            <input type="date" id="gradeDate" value="{{ now().strftime('%Y-%m-%d') }}">
+        </div>
+        <div class="form-group">
+            <label>Комментарий</label>
+            <textarea id="gradeComment" placeholder="Дополнительная информация..." rows="3"></textarea>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-danger" onclick="closeModal('gradeModal')">Отмена</button>
+            <button class="btn btn-success" onclick="saveGrade()">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<div id="gradeStatsModal" class="modal">
+    <div class="modal-content">
+        <h3>Детальная статистика</h3>
+        <div id="gradeStatsDetails"></div>
+        <div class="modal-actions">
+            <button class="btn" onclick="closeModal('gradeStatsModal')">Закрыть</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let allGrades = [];
+    let groups = [];
+    let disciplines = [];
+    let students = [];
+    
+    // Загрузка данных для фильтров
+    function loadFilters() {
+        // Загрузка групп
+        fetch('/api/groups')
+            .then(response => response.json())
+            .then(data => {
+                groups = data;
+                const groupFilter = document.getElementById('filterGroup');
+                data.forEach(group => {
+                    groupFilter.innerHTML += `<option value="${group.id}">${group.group_number}</option>`;
+                });
+            });
+        
+        // Загрузка дисциплин
+        fetch('/api/disciplines')
+            .then(response => response.json())
+            .then(data => {
+                disciplines = data;
+                const discFilter = document.getElementById('filterDiscipline');
+                data.forEach(discipline => {
+                    discFilter.innerHTML += `<option value="${discipline.id}">${discipline.name}</option>`;
+                });
+            });
+        
+        // Загрузка студентов для модального окна
+        fetch('/api/students')
+            .then(response => response.json())
+            .then(data => {
+                students = data;
+                const studentSelect = document.getElementById('gradeStudent');
+                studentSelect.innerHTML = '<option value="">Выберите студента</option>';
+                
+                // Группируем по группам
+                const studentsByGroup = {};
+                data.forEach(student => {
+                    const group = student.group_number || 'Без группы';
+                    if (!studentsByGroup[group]) {
+                        studentsByGroup[group] = [];
+                    }
+                    studentsByGroup[group].push(student);
+                });
+                
+                for (const [group, groupStudents] of Object.entries(studentsByGroup).sort()) {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = group;
+                    
+                    groupStudents.forEach(student => {
+                        const option = document.createElement('option');
+                        option.value = student.id;
+                        option.textContent = `${student.full_name} (${student.record_book_number})`;
+                        optgroup.appendChild(option);
+                    });
+                    
+                    studentSelect.appendChild(optgroup);
+                }
+            });
+        
+        // Загрузка дисциплин для модального окна
+        fetch('/api/disciplines')
+            .then(response => response.json())
+            .then(data => {
+                const discSelect = document.getElementById('gradeDiscipline');
+                discSelect.innerHTML = '<option value="">Выберите дисциплину</option>';
+                
+                data.forEach(discipline => {
+                    const option = document.createElement('option');
+                    option.value = discipline.id;
+                    option.textContent = `${discipline.name} (${discipline.teacher_name || 'Нет преподавателя'})`;
+                    discSelect.appendChild(option);
+                });
+            });
+    }
+    
+    // Загрузка оценок
+    function loadGrades() {
+        fetch('/api/grades')
+            .then(response => response.json())
+            .then(data => {
+                allGrades = data;
+                filterGrades();
+            });
+    }
+    
+    // Фильтрация оценок
+    function filterGrades() {
+        const groupId = document.getElementById('filterGroup').value;
+        const disciplineId = document.getElementById('filterDiscipline').value;
+        const dateFilter = document.getElementById('filterDate').value;
+        
+        let filteredGrades = [...allGrades];
+        
+        // Фильтр по группе (используем group_id из вложенных данных)
+        if (groupId) {
+            filteredGrades = filteredGrades.filter(g => {
+                // Проверяем group_id напрямую или через вложенные данные
+                return String(g.group_id) === String(groupId) || 
+                       String(g.student?.group_id) === String(groupId);
+            });
+        }
+        
+        // Фильтр по дисциплине
+        if (disciplineId) {
+            filteredGrades = filteredGrades.filter(g => {
+                return String(g.discipline_id) === String(disciplineId) ||
+                       String(g.discipline?.id) === String(disciplineId);
+            });
+        }
+        
+        // Фильтр по дате
+        if (dateFilter) {
+            const today = new Date();
+            const todayStr = today.toISOString().split('T')[0];
+            
+            filteredGrades = filteredGrades.filter(g => {
+                const gradeDate = new Date(g.grade_date);
+                
+                switch(dateFilter) {
+                    case 'today':
+                        return g.grade_date === todayStr;
+                    case 'week':
+                        const weekAgo = new Date(today.setDate(today.getDate() - 7));
+                        return gradeDate >= weekAgo;
+                    case 'month':
+                        const monthAgo = new Date(today.setMonth(today.getMonth() - 1));
+                        return gradeDate >= monthAgo;
+                    case 'semester':
+                        const semesterStart = new Date(today.getFullYear(), today.getMonth() < 6 ? 1 : 9, 1);
+                        return gradeDate >= semesterStart;
+                    default:
+                        return true;
+                }
+            });
+        }
+        
+        displayGrades(filteredGrades);
+        updateGradeStats(filteredGrades);
+    }
+    
+    // Отображение оценок
+    function displayGrades(grades) {
+        const tbody = document.querySelector('#gradesTable tbody');
+        tbody.innerHTML = '';
+        
+        grades.forEach(grade => {
+            let statusClass = 'status-good';
+            let statusText = 'Хорошо';
+            
+            if (grade.grade === 5) {
+                statusClass = 'status-excellent';
+                statusText = 'Отлично';
+            } else if (grade.grade === 4) {
+                statusClass = 'status-good';
+                statusText = 'Хорошо';
+            } else if (grade.grade === 3) {
+                statusClass = 'status-satisfactory';
+                statusText = 'Удовл.';
+            } else if (grade.grade === 2) {
+                statusClass = 'status-unsatisfactory';
+                statusText = 'Неуд.';
+            }
+            
+            const row = tbody.insertRow();
+            // Дата уже в российском формате из базы данных
+            const displayDate = grade.grade_date || '—';
+            row.innerHTML = `
+                <td>${grade.student_name}</td>
+                <td>${grade.group_number}</td>
+                <td>${grade.discipline_name}</td>
+                <td>${grade.grade}</td>
+                <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                <td>${displayDate}</td>
+                <td>${grade.teacher_name || '—'}</td>
+            `;
+        });
+        
+        if (grades.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Нет данных для отображения</td></tr>';
+        }
+    }
+    
+    // Обновление статистики
+    function updateGradeStats(grades) {
+        let excellent = 0;
+        let good = 0;
+        let satisfactory = 0;
+        let unsatisfactory = 0;
+        
+        grades.forEach(grade => {
+            if (grade.grade === 5) excellent++;
+            else if (grade.grade === 4) good++;
+            else if (grade.grade === 3) satisfactory++;
+            else if (grade.grade === 2) unsatisfactory++;
+        });
+        
+        document.getElementById('statsExcellent').textContent = excellent;
+        document.getElementById('statsGood').textContent = good;
+        document.getElementById('statsSatisfactory').textContent = satisfactory;
+        document.getElementById('statsUnsatisfactory').textContent = unsatisfactory;
+    }
+    
+    // Сброс фильтров
+    function resetFilters() {
+        document.getElementById('filterGroup').value = '';
+        document.getElementById('filterDiscipline').value = '';
+        document.getElementById('filterDate').value = '';
+        filterGrades();
+    }
+    
+    // Сохранение оценки
+    function saveGrade() {
+        const data = {
+            student_id: parseInt(document.getElementById('gradeStudent').value),
+            discipline_id: parseInt(document.getElementById('gradeDiscipline').value),
+            grade: parseInt(document.getElementById('gradeValue').value),
+            grade_date: document.getElementById('gradeDate').value
+        };
+        
+        if (!data.student_id || !data.discipline_id || !data.grade || !data.grade_date) {
+            alert('Пожалуйста, заполните все обязательные поля');
+            return;
+        }
+        
+        fetch('/api/grades', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success) {
+                closeModal('gradeModal');
+                loadGrades();
+                // Очистка формы
+                document.getElementById('gradeStudent').value = '';
+                document.getElementById('gradeDiscipline').value = '';
+                document.getElementById('gradeValue').value = '5';
+                document.getElementById('gradeComment').value = '';
+            } else {
+                alert('Ошибка: ' + result.error);
+            }
+        });
+    }
+    
+    // Показать детальную статистику
+    function showDetailedStats() {
+        const statsDiv = document.getElementById('gradeStatsDetails');
+        
+        // Статистика по группам
+        fetch('/api/groups')
+            .then(response => response.json())
+            .then(groups => {
+                let html = '<h4>Успеваемость по группам:</h4><table><tr><th>Группа</th><th>Средний балл</th></tr>';
+                
+                groups.forEach(group => {
+                    const groupGrades = allGrades.filter(g => g.group_id == group.id);
+                    if (groupGrades.length > 0) {
+                        const avg = (groupGrades.reduce((sum, g) => sum + g.grade, 0) / groupGrades.length).toFixed(2);
+                        html += `<tr><td>${group.group_number}</td><td>${avg}</td></tr>`;
+                    }
+                });
+                
+                html += '</table>';
+                statsDiv.innerHTML = html;
+                openModal('gradeStatsModal');
+            });
+    }
+    
+    // Инициализация
+    loadFilters();
+    loadGrades();
+    
+    // Добавляем кнопку для детальной статистики
+    document.querySelector('.section-header').innerHTML += `
+        <button class="btn btn-success" onclick="showDetailedStats()">Детальная статистика</button>
+    `;
+</script>
+{% endblock %}

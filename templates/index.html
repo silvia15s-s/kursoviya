@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Главная - Информационная система деканата{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>Всего студентов</h3>
+        <div class="number" id="totalStudents">{{ stats.students }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Активных групп</h3>
+        <div class="number" id="totalGroups">{{ stats.groups }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Преподавателей</h3>
+        <div class="number" id="totalTeachers">{{ stats.teachers }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Дисциплин</h3>
+        <div class="number" id="totalDisciplines">{{ stats.disciplines }}</div>
+    </div>
+</div>
+
+<h2>Последние изменения</h2>
+<table id="recentChanges">
+    <thead>
+        <tr>
+            <th>Дата</th>
+            <th>Событие</th>
+            <th>Пользователь</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>2026-02-23</td>
+            <td>Добавлен новый студент</td>
+            <td>Иванов А.В.</td>
+        </tr>
+        <tr>
+            <td>2026-02-23</td>
+            <td>Обновлены оценки группы ИС-21</td>
+            <td>Петрова М.И.</td>
+        </tr>
+    </tbody>
+</table>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Обновление статистики в реальном времени
+    function updateStats() {
+        fetch('/api/stats')
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('totalStudents').textContent = data.students;
+                document.getElementById('totalGroups').textContent = data.groups;
+                document.getElementById('totalTeachers').textContent = data.teachers;
+                document.getElementById('totalDisciplines').textContent = data.disciplines;
+            });
+    }
+    
+    // Обновляем каждые 30 секунд
+    setInterval(updateStats, 30000);
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+Инструкция по запуску обновленного проекта
+Убедитесь, что PostgreSQL запущен:
+
+bash
+# Проверка статуса PostgreSQL
+# Windows:
+net start postgresql
+# Linux:
+sudo systemctl status postgresql
+Создайте базу данных (если не создана):
+
+bash
+psql -U postgres -c "CREATE DATABASE deanery_db;"
+Запустите приложение:
+
+bash
+python app.py

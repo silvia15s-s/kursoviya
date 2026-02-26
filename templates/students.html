@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Студенты - Информационная система деканата{% endblock %}
+
+{% block content %}
+<div class="section">
+    <div class="section-header">
+        <h2>Управление студентами</h2>
+        <button class="btn" onclick="openAddStudentModal()">Добавить студента</button>
+    </div>
+    <table id="studentsTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>ФИО</th>
+                <th>Группа</th>
+                <th>Дата рождения</th>
+                <th>№ Зачетки</th>
+                <th>Средний балл</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Данные будут загружаться через JavaScript -->
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block modals %}
+<div id="studentModal" class="modal">
+    <div class="modal-content">
+        <h3 id="studentModalTitle">Добавление студента</h3>
+        <input type="hidden" id="studentId">
+        <div class="form-group">
+            <label>ФИО студента</label>
+            <input type="text" id="studentName" placeholder="Иванов Иван Иванович">
+        </div>
+        <div class="form-group">
+            <label>Группа</label>
+            <select id="studentGroup">
+                <option value="">Выберите группу</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Дата рождения</label>
+            <input type="date" id="studentBirth">
+        </div>
+        <div class="form-group">
+            <label>Номер зачетной книжки</label>
+            <input type="text" id="studentRecordBook">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-danger" onclick="closeModal('studentModal')">Отмена</button>
+            <button class="btn btn-success" onclick="saveStudent()">Сохранить</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let groups = [];
+    let studentsData = [];
+    let isEditing = false;
+    
+    // Загрузка групп для выпадающего списка
+    function loadGroups() {
+        fetch('/api/groups')
+            .then(response => response.json())
+            .then(data => {
+                groups = data;
+                const select = document.getElementById('studentGroup');
+                select.innerHTML = '<option value="">Выберите группу</option>';
+                data.forEach(group => {
+                    select.innerHTML += `<option value="${group.id}">${group.group_number}</option>`;
+                });
+            });
+    }
+    
+    // Загрузка студентов
+    function loadStudents() {
+        fetch('/api/students')
+            .then(response => response.json())
+            .then(data => {
+                studentsData = data;
+                const tbody = document.querySelector('#studentsTable tbody');
+                tbody.innerHTML = '';
+                
+                data.forEach((student) => {
+                    // Дата уже в российском формате из базы данных
+                    const birthDate = student.birth_date || '—';
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${student.id}</td>
+                        <td>${student.full_name}</td>
+                        <td>${student.group_number || '—'}</td>
+                        <td>${birthDate}</td>
+                        <td>${student.record_book_number}</td>
+                        <td><span class="status-badge status-good">—</span></td>
+                        <td>
+                            <button class="btn" style="padding: 5px 10px;" onclick="editStudent(${student.id})">✏️</button>
+                            <button class="btn btn-danger" style="padding: 5px 10px;" onclick="deleteStudent(${student.id})">🗑️</button>
+                        </td>
+                    `;
+                });
+            });
+    }
+    
+    // Открыть модальное окно для добавления
+    function openAddStudentModal() {
+        isEditing = false;
+        document.getElementById('studentModalTitle').textContent = 'Добавление студента';
+        document.getElementById('studentId').value = '';
+        document.getElementById('studentName').value = '';
+        document.getElementById('studentGroup').value = '';
+        document.getElementById('studentBirth').value = '';
+        document.getElementById('studentRecordBook').value = '';
+        openModal('studentModal');
+    }
+    
+    // Редактирование студента
+    function editStudent(id) {
+        const student = studentsData.find(s => s.id === id);
+        if (!student) return;
+        
+        isEditing = true;
+        document.getElementById('studentModalTitle').textContent = 'Редактирование студента';
+        document.getElementById('studentId').value = student.id;
+        document.getElementById('studentName').value = student.full_name;
+        document.getElementById('studentGroup').value = student.group_id || '';
+        document.getElementById('studentBirth').value = student.birth_date;
+        document.getElementById('studentRecordBook').value = student.record_book_number;
+        openModal('studentModal');
+    }
+    
+    // Сохранение студента
+    function saveStudent() {
+        const studentId = document.getElementById('studentId').value;
+        const groupSelect = document.getElementById('studentGroup');
+        const data = {
+            full_name: document.getElementById('studentName').value,
+            group_id: groupSelect.value ? parseInt(groupSelect.value) : null,
+            birth_date: document.getElementById('studentBirth').value,
+            record_book_number: document.getElementById('studentRecordBook').value
+        };
+        
+        if (!data.full_name || !data.group_id || !data.birth_date || !data.record_book_number) {
+            alert('Пожалуйста, заполните все поля');
+            return;
+        }
+        
+        const url = studentId ? `/api/students/${studentId}` : '/api/students';
+        const method = studentId ? 'PUT' : 'POST';
+        
+        fetch(url, {
+            method: method,
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success || result.status === 'success') {
+                closeModal('studentModal');
+                loadStudents();
+            } else {
+                alert('Ошибка: ' + (result.error || 'Неизвестная ошибка'));
+            }
+        })
+        .catch(error => {
+            alert('Ошибка: ' + error);
+        });
+    }
+    
+    // Удаление студента
+    function deleteStudent(id) {
+        if (confirm('Вы уверены, что хотите удалить этого студента?')) {
+            fetch(`/api/students/${id}`, {method: 'DELETE'})
+                .then(response => response.json())
+                .then(result => {
+                    if (result.success) {
+                        loadStudents();
+                    } else {
+                        alert('Ошибка: ' + result.error);
+                    }
+                });
+        }
+    }
+    
+    // Инициализация
+    loadGroups();
+    loadStudents();
+</script>
+{% endblock %}

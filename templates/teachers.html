@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+
+{% block title %}Преподаватели - Информационная система деканата{% endblock %}
+
+{% block content %}
+<div class="section">
+    <div class="section-header">
+        <h2>Управление преподавателями</h2>
+        <button class="btn" onclick="openModal('teacherModal')">Добавить преподавателя</button>
+    </div>
+    <table id="teachersTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>ФИО</th>
+                <th>Кафедра</th>
+                <th>Должность</th>
+                <th>Ученая степень</th>
+                <th>Курсов ведет</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Данные будут загружаться через JavaScript -->
+        </tbody>
+    </table>
+</div>
+
+<!-- Распределение по кафедрам -->
+<div class="section">
+    <h2>Распределение по кафедрам</h2>
+    <div class="stats-grid" id="departmentStats"></div>
+</div>
+{% endblock %}
+
+{% block modals %}
+<div id="teacherModal" class="modal">
+    <div class="modal-content">
+        <h3>Добавление преподавателя</h3>
+        <div class="form-group">
+            <label>ФИО преподавателя</label>
+            <input type="text" id="teacherName" placeholder="Петрова Мария Ивановна">
+        </div>
+        <div class="form-group">
+            <label>Кафедра</label>
+            <select id="teacherDepartment">
+                <option value="Информационных технологий">Информационных технологий</option>
+                <option value="Математики">Математики</option>
+                <option value="Физики">Физики</option>
+                <option value="Иностранных языков">Иностранных языков</option>
+                <option value="Гуманитарных наук">Гуманитарных наук</option>
+                <option value="Экономики">Экономики</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Должность</label>
+            <select id="teacherPosition">
+                <option>Ассистент</option>
+                <option>Старший преподаватель</option>
+                <option>Доцент</option>
+                <option>Профессор</option>
+                <option>Заведующий кафедрой</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Ученая степень</label>
+            <select id="teacherDegree">
+                <option>Нет</option>
+                <option>Кандидат наук</option>
+                <option>Доктор наук</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Стаж работы (лет)</label>
+            <input type="number" id="teacherExperience" min="0" max="60" value="5">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-danger" onclick="closeModal('teacherModal')">Отмена</button>
+            <button class="btn btn-success" onclick="saveTeacher()">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<div id="teacherDetailModal" class="modal">
+    <div class="modal-content">
+        <h3 id="detailTeacherTitle">Информация о преподавателе</h3>
+        <div id="teacherDetails"></div>
+        <div class="modal-actions">
+            <button class="btn" onclick="closeModal('teacherDetailModal')">Закрыть</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Загрузка преподавателей
+    function loadTeachers() {
+        fetch('/api/teachers')
+            .then(response => response.json())
+            .then(data => {
+                const tbody = document.querySelector('#teachersTable tbody');
+                tbody.innerHTML = '';
+                
+                // Статистика по кафедрам
+                const departments = {};
+                
+                data.forEach(teacher => {
+                    // Учитываем кафедру для статистики
+                    departments[teacher.department] = (departments[teacher.department] || 0) + 1;
+                    
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${teacher.id}</td>
+                        <td><a href="#" onclick="showTeacherDetails(${teacher.id})">${teacher.full_name}</a></td>
+                        <td>${teacher.department}</td>
+                        <td>${teacher.position}</td>
+                        <td>${teacher.academic_degree}</td>
+                        <td>—</td>
+                        <td>
+                            <button class="btn" style="padding: 5px 10px;" onclick="editTeacher(${teacher.id})">✏️</button>
+                            <button class="btn btn-danger" style="padding: 5px 10px;" onclick="deleteTeacher(${teacher.id})">🗑️</button>
+                            <button class="btn btn-success" style="padding: 5px 10px;" onclick="showTeacherDisciplines(${teacher.id})">📚</button>
+                        </td>
+                    `;
+                });
+                
+                // Отображаем статистику по кафедрам
+                const deptStats = document.getElementById('departmentStats');
+                deptStats.innerHTML = '';
+                
+                for (const [dept, count] of Object.entries(departments)) {
+                    deptStats.innerHTML += `
+                        <div class="stat-card" style="background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);">
+                            <h3>${dept}</h3>
+                            <div class="number">${count}</div>
+                            <div style="font-size: 14px; margin-top: 10px;">преподавателей</div>
+                        </div>
+                    `;
+                }
+            });
+    }
+    
+    // Сохранение преподавателя
+    function saveTeacher() {
+        const data = {
+            full_name: document.getElementById('teacherName').value,
+            department: document.getElementById('teacherDepartment').value,
+            position: document.getElementById('teacherPosition').value,
+            academic_degree: document.getElementById('teacherDegree').value
+        };
+        
+        if (!data.full_name || !data.department || !data.position) {
+            alert('Пожалуйста, заполните все обязательные поля');
+            return;
+        }
+        
+        fetch('/api/teachers', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success) {
+                closeModal('teacherModal');
+                loadTeachers();
+                // Очистка формы
+                document.getElementById('teacherName').value = '';
+                document.getElementById('teacherDepartment').value = 'Информационных технологий';
+                document.getElementById('teacherPosition').value = 'Ассистент';
+                document.getElementById('teacherDegree').value = 'Нет';
+            } else {
+                alert('Ошибка: ' + result.error);
+            }
+        });
+    }
+    
+    // Удаление преподавателя
+    function deleteTeacher(id) {
+        if (confirm('Вы уверены, что хотите удалить этого преподавателя?')) {
+            fetch(`/api/teachers/${id}`, {method: 'DELETE'})
+                .then(response => response.json())
+                .then(result => {
+                    if (result.success) {
+                        loadTeachers();
+                    } else {
+                        alert('Ошибка: ' + result.error);
+                    }
+                });
+        }
+    }
+    
+    // Показать детали преподавателя
+    function showTeacherDetails(teacherId) {
+        fetch('/api/teachers')
+            .then(response => response.json())
+            .then(teachers => {
+                const teacher = teachers.find(t => t.id == teacherId);
+                if (teacher) {
+                    const detailsDiv = document.getElementById('teacherDetails');
+                    detailsDiv.innerHTML = `
+                        <table style="margin-top: 10px;">
+                            <tr><th>Параметр</th><th>Значение</th></tr>
+                            <tr><td>ID</td><td>${teacher.id}</td></tr>
+                            <tr><td>ФИО</td><td>${teacher.full_name}</td></tr>
+                            <tr><td>Кафедра</td><td>${teacher.department}</td></tr>
+                            <tr><td>Должность</td><td>${teacher.position}</td></tr>
+                            <tr><td>Ученая степень</td><td>${teacher.academic_degree}</td></tr>
+                            <tr><td>Дата добавления</td><td>${new Date(teacher.created_at).toLocaleString('ru-RU')}</td></tr>
+                        </table>
+                    `;
+                    document.getElementById('detailTeacherTitle').textContent = teacher.full_name;
+                    openModal('teacherDetailModal');
+                }
+            });
+    }
+    
+    // Показать дисциплины преподавателя
+    function showTeacherDisciplines(teacherId) {
+        fetch('/api/disciplines')
+            .then(response => response.json())
+            .then(disciplines => {
+                const teacherDisciplines = disciplines.filter(d => d.teacher_id == teacherId);
+                
+                let disciplinesList = '<h4>Ведет дисциплины:</h4><ul style="margin-top: 10px;">';
+                if (teacherDisciplines.length === 0) {
+                    disciplinesList += '<li>Нет закрепленных дисциплин</li>';
+                } else {
+                    teacherDisciplines.forEach(d => {
+                        disciplinesList += `<li>${d.name} (${d.hours} ч., семестр ${d.semester})</li>`;
+                    });
+                }
+                disciplinesList += '</ul>';
+                
+                document.getElementById('teacherDetails').innerHTML = disciplinesList;
+                document.getElementById('detailTeacherTitle').textContent = 'Дисциплины преподавателя';
+                openModal('teacherDetailModal');
+            });
+    }
+    
+    // Редактирование преподавателя
+    function editTeacher(id) {
+        fetch('/api/teachers')
+            .then(response => response.json())
+            .then(teachers => {
+                const teacher = teachers.find(t => t.id == id);
+                if (teacher) {
+                    document.getElementById('teacherName').value = teacher.full_name;
+                    document.getElementById('teacherDepartment').value = teacher.department;
+                    document.getElementById('teacherPosition').value = teacher.position;
+                    document.getElementById('teacherDegree').value = teacher.academic_degree;
+                    
+                    openModal('teacherModal');
+                }
+            });
+    }
+    
+    // Инициализация
+    loadTeachers();
+</script>
+{% endblock %}

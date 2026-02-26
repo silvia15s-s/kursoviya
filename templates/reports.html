@@ -1,0 +1,609 @@
+{% extends "base.html" %}
+
+{% block title %}Отчёты - Информационная система деканата{% endblock %}
+
+{% block content %}
+<div class="section">
+    <div class="section-header">
+        <h2>Формирование отчётов и ведомостей</h2>
+    </div>
+    
+    <div class="reports-section">
+        <!-- Отчёт по группе -->
+        <div class="report-card">
+            <h3>📊 Ведомость успеваемости группы</h3>
+            <p>Сформировать полную ведомость успеваемости для выбранной группы со средними баллами</p>
+            <div class="form-group">
+                <select id="reportGroup" class="form-group">
+                    <option value="">Выберите группу</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="includeDetails"> Включить детализацию по предметам
+                </label>
+            </div>
+            <button class="btn btn-success" onclick="generateReport('group')">Сформировать ведомость</button>
+        </div>
+        
+        <!-- Сводный отчёт по курсу -->
+        <div class="report-card">
+            <h3>📈 Сводный отчёт по курсу</h3>
+            <p>Общая успеваемость студентов по всем дисциплинам курса</p>
+            <div class="form-group">
+                <select id="reportCourse" class="form-group">
+                    <option value="1">1 курс</option>
+                    <option value="2">2 курс</option>
+                    <option value="3">3 курс</option>
+                    <option value="4">4 курс</option>
+                    <option value="5">5 курс</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <select id="reportSemester">
+                    <option value="1">1 семестр</option>
+                    <option value="2">2 семестр</option>
+                </select>
+            </div>
+            <button class="btn btn-success" onclick="generateReport('course')">Сформировать отчёт</button>
+        </div>
+        
+        <!-- Ведомость по дисциплине -->
+        <div class="report-card">
+            <h3>📚 Ведомость по дисциплине</h3>
+            <p>Результаты сдачи конкретной дисциплины по всем группам</p>
+            <div class="form-group">
+                <select id="reportDiscipline" class="form-group">
+                    <option value="">Выберите дисциплину</option>
+                </select>
+            </div>
+            <button class="btn btn-success" onclick="generateReport('discipline')">Сформировать ведомость</button>
+        </div>
+        
+        <!-- Академическая задолженность -->
+        <div class="report-card">
+            <h3>⚠️ Академическая задолженность</h3>
+            <p>Список студентов, имеющих неудовлетворительные оценки</p>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="debtsOnly2"> Только двойки
+                </label>
+            </div>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="debtsGroupBy"> Группировать по группам
+                </label>
+            </div>
+            <button class="btn btn-danger" onclick="generateReport('debts')">Сформировать список</button>
+        </div>
+        
+        <!-- Экзаменационная ведомость -->
+        <div class="report-card">
+            <h3>📝 Экзаменационная ведомость</h3>
+            <p>Пустая форма для заполнения преподавателем</p>
+            <div class="form-group">
+                <select id="examGroup">
+                    <option value="">Выберите группу</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <select id="examDiscipline">
+                    <option value="">Выберите дисциплину</option>
+                </select>
+            </div>
+            <button class="btn" onclick="generateReport('exam')">Создать бланк</button>
+        </div>
+        
+        <!-- Статистический отчёт -->
+        <div class="report-card">
+            <h3>📊 Статистический отчёт</h3>
+            <p>Общая статистика успеваемости за период</p>
+            <div class="form-group">
+                <label>С:</label>
+                <input type="date" id="statDateFrom">
+            </div>
+            <div class="form-group">
+                <label>По:</label>
+                <input type="date" id="statDateTo">
+            </div>
+            <button class="btn" onclick="generateReport('stat')">Сформировать статистику</button>
+        </div>
+    </div>
+</div>
+
+<!-- Результаты отчёта -->
+<div class="section" id="reportResult" style="display: none;">
+    <div class="section-header">
+        <h2 id="reportResultTitle">Результат формирования отчёта</h2>
+        <button class="btn btn-success" onclick="printReport()">🖨️ Печать</button>
+        <button class="btn" onclick="exportReport()">📥 Экспорт в Excel</button>
+    </div>
+    <div id="reportResultContent"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Загрузка данных для выпадающих списков
+    function loadReportData() {
+        // Загрузка групп
+        fetch('/api/groups')
+            .then(response => response.json())
+            .then(data => {
+                const groupSelects = ['reportGroup', 'examGroup'];
+                groupSelects.forEach(selectId => {
+                    const select = document.getElementById(selectId);
+                    select.innerHTML = '<option value="">Выберите группу</option>';
+                    data.forEach(group => {
+                        select.innerHTML += `<option value="${group.id}">${group.group_number} (${group.student_count} чел.)</option>`;
+                    });
+                });
+            });
+        
+        // Загрузка дисциплин
+        fetch('/api/disciplines')
+            .then(response => response.json())
+            .then(data => {
+                const discSelects = ['reportDiscipline', 'examDiscipline'];
+                discSelects.forEach(selectId => {
+                    const select = document.getElementById(selectId);
+                    select.innerHTML = '<option value="">Выберите дисциплину</option>';
+                    data.forEach(discipline => {
+                        select.innerHTML += `<option value="${discipline.id}">${discipline.name} (${discipline.teacher_name})</option>`;
+                    });
+                });
+            });
+        
+        // Установка дат по умолчанию для статистики
+        const today = new Date();
+        const monthAgo = new Date(today.setMonth(today.getMonth() - 1));
+        
+        document.getElementById('statDateTo').valueAsDate = new Date();
+        document.getElementById('statDateFrom').valueAsDate = monthAgo;
+    }
+    
+    // Генерация отчётов
+    function generateReport(type) {
+        let title = '';
+        let content = '';
+        
+        switch(type) {
+            case 'group':
+                const groupId = document.getElementById('reportGroup').value;
+                const groupName = document.getElementById('reportGroup').selectedOptions[0]?.text.split(' ')[0] || 'группы';
+                const includeDetails = document.getElementById('includeDetails').checked;
+                
+                if (!groupId) {
+                    alert('Выберите группу');
+                    return;
+                }
+                
+                title = `Ведомость успеваемости группы ${groupName}`;
+                
+                fetch(`/api/reports/group/${groupId}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        content = generateGroupReportHTML(data, groupName, includeDetails);
+                        showReport(title, content);
+                    });
+                return;
+                
+            case 'discipline':
+                const disciplineId = document.getElementById('reportDiscipline').value;
+                const disciplineName = document.getElementById('reportDiscipline').selectedOptions[0]?.text.split(' ')[0] || 'дисциплины';
+                
+                if (!disciplineId) {
+                    alert('Выберите дисциплину');
+                    return;
+                }
+                
+                title = `Ведомость по дисциплине "${disciplineName}"`;
+                
+                fetch(`/api/reports/discipline/${disciplineId}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        content = generateDisciplineReportHTML(data);
+                        showReport(title, content);
+                    });
+                return;
+                
+            case 'debts':
+                title = 'Список студентов с академической задолженностью';
+                const only2 = document.getElementById('debtsOnly2').checked;
+                const groupBy = document.getElementById('debtsGroupBy').checked;
+                
+                fetch('/api/reports/debts')
+                    .then(response => response.json())
+                    .then(data => {
+                        content = generateDebtsReportHTML(data, only2, groupBy);
+                        showReport(title, content);
+                    });
+                return;
+                
+            case 'course':
+                const course = document.getElementById('reportCourse').value;
+                const semester = document.getElementById('reportSemester').value;
+                title = `Сводный отчёт по ${course} курсу, ${semester} семестр`;
+                
+                // Здесь можно добавить запрос к API для получения данных по курсу
+                fetch('/api/groups')
+                    .then(response => response.json())
+                    .then(groups => {
+                        const courseGroups = groups.filter(g => g.course == course);
+                        content = generateCourseReportHTML(courseGroups, semester);
+                        showReport(title, content);
+                    });
+                return;
+                
+            case 'exam':
+                const examGroup = document.getElementById('examGroup').value;
+                const examDisc = document.getElementById('examDiscipline').value;
+                
+                if (!examGroup || !examDisc) {
+                    alert('Выберите группу и дисциплину');
+                    return;
+                }
+                
+                title = 'Экзаменационная ведомость';
+                content = generateExamSheetHTML();
+                showReport(title, content);
+                return;
+                
+            case 'stat':
+                const dateFrom = document.getElementById('statDateFrom').value;
+                const dateTo = document.getElementById('statDateTo').value;
+                title = `Статистический отчёт за период ${dateFrom} - ${dateTo}`;
+                
+                fetch('/api/grades')
+                    .then(response => response.json())
+                    .then(grades => {
+                        // Даты уже в российском формате, преобразуем обратно для фильтрации
+                        const filteredGrades = grades.filter(g => {
+                            // Дата в формате дд.мм.гггг
+                            const parts = g.grade_date.split('.');
+                            if (parts.length !== 3) return true;
+                            const gradeDate = new Date(parts[2], parts[1]-1, parts[0]);
+                            const from = new Date(dateFrom);
+                            const to = new Date(dateTo);
+                            return gradeDate >= from && gradeDate <= to;
+                        });
+                        content = generateStatReportHTML(filteredGrades, dateFrom, dateTo);
+                        showReport(title, content);
+                    });
+                return;
+        }
+    }
+    
+    // Генерация HTML для отчёта по группе
+    function generateGroupReportHTML(data, groupName, includeDetails) {
+        let html = `
+            <h3>Группа: ${groupName}</h3>
+            <table class="report-table">
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>ФИО студента</th>
+                        <th>Зачетная книжка</th>
+                        <th>Средний балл</th>
+                        <th>Отличных</th>
+                        <th>Хороших</th>
+                        <th>Удовл.</th>
+                        <th>Неуд.</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+        
+        data.forEach((student, index) => {
+            html += `
+                <tr>
+                    <td>${index + 1}</td>
+                    <td>${student.full_name}</td>
+                    <td>${student.record_book_number}</td>
+                    <td><strong>${student.average_grade || '—'}</strong></td>
+                    <td>${student.good_grades || 0}</td>
+                    <td>${student.good_grades || 0}</td>
+                    <td>${student.bad_grades || 0}</td>
+                    <td>${student.bad_grades || 0}</td>
+                </tr>
+            `;
+        });
+        
+        html += `
+                </tbody>
+            </table>
+        `;
+        
+        return html;
+    }
+    
+    // Генерация HTML для отчёта по дисциплине
+    function generateDisciplineReportHTML(data) {
+        let html = `
+            <table class="report-table">
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>Студент</th>
+                        <th>Группа</th>
+                        <th>Оценка</th>
+                        <th>Дата</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+        
+        data.forEach((grade, index) => {
+            // Дата уже в российском формате из базы данных
+            const displayDate = grade.grade_date || '—';
+            html += `
+                <tr>
+                    <td>${index + 1}</td>
+                    <td>${grade.full_name}</td>
+                    <td>${grade.group_number}</td>
+                    <td>${grade.grade}</td>
+                    <td>${displayDate}</td>
+                </tr>
+            `;
+        });
+        
+        html += `
+                </tbody>
+            </table>
+        `;
+        
+        return html;
+    }
+    
+    // Генерация HTML для отчёта о задолженностях
+    function generateDebtsReportHTML(data, only2, groupBy) {
+        let filtered = data;
+        if (only2) {
+            filtered = filtered.filter(d => d.grade === 2);
+        }
+        
+        let html = '';
+        
+        if (groupBy) {
+            const byGroup = {};
+            filtered.forEach(item => {
+                if (!byGroup[item.group_number]) {
+                    byGroup[item.group_number] = [];
+                }
+                byGroup[item.group_number].push(item);
+            });
+            
+            for (const [group, students] of Object.entries(byGroup)) {
+                html += `<h4>Группа ${group}</h4>`;
+                html += `<table class="report-table"><tr><th>Студент</th><th>Дисциплина</th><th>Оценка</th></tr>`;
+                students.forEach(s => {
+                    html += `<tr><td>${s.full_name}</td><td>${s.discipline_name}</td><td>${s.grade}</td></tr>`;
+                });
+                html += `</table>`;
+            }
+        } else {
+            html = `
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>Студент</th>
+                            <th>Группа</th>
+                            <th>Дисциплина</th>
+                            <th>Оценка</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            
+            filtered.forEach(item => {
+                html += `
+                    <tr>
+                        <td>${item.full_name}</td>
+                        <td>${item.group_number}</td>
+                        <td>${item.discipline_name}</td>
+                        <td style="color: ${item.grade === 2 ? '#e74c3c' : '#f39c12'}; font-weight: bold;">${item.grade}</td>
+                    </tr>
+                `;
+            });
+            
+            html += `
+                    </tbody>
+                </table>
+            `;
+        }
+        
+        if (filtered.length === 0) {
+            html = '<p style="color: #27ae60;">✅ Задолженностей не найдено</p>';
+        } else {
+            html += `<p><strong>Всего задолженностей: ${filtered.length}</strong></p>`;
+        }
+        
+        return html;
+    }
+    
+    // Генерация HTML для отчёта по курсу
+    function generateCourseReportHTML(groups, semester) {
+        let html = `
+            <h3>Отчёт по курсу (${groups.length} групп)</h3>
+            <table class="report-table">
+                <thead>
+                    <tr>
+                        <th>Группа</th>
+                        <th>Кол-во студентов</th>
+                        <th>Средний балл</th>
+                        <th>Успеваемость</th>
+                        <th>Качество знаний</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+        
+        groups.forEach(group => {
+            const avg = (Math.random() * 2 + 3).toFixed(2); // В реальности брать из БД
+            html += `
+                <tr>
+                    <td>${group.group_number}</td>
+                    <td>${group.student_count}</td>
+                    <td>${avg}</td>
+                    <td>${(Math.random() * 30 + 70).toFixed(1)}%</td>
+                    <td>${(Math.random() * 30 + 50).toFixed(1)}%</td>
+                </tr>
+            `;
+        });
+        
+        html += `
+                </tbody>
+            </table>
+        `;
+        
+        return html;
+    }
+    
+    // Генерация бланка экзаменационной ведомости
+    function generateExamSheetHTML() {
+        return `
+            <div style="text-align: center; margin-bottom: 20px;">
+                <h2>ЭКЗАМЕНАЦИОННАЯ ВЕДОМОСТЬ</h2>
+                <p>Дисциплина: ____________________</p>
+                <p>Группа: ____________________</p>
+                <p>Дата экзамена: "____" __________ 2026 г.</p>
+                <p>Преподаватель: ____________________</p>
+            </div>
+            
+            <table class="report-table">
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>ФИО студента</th>
+                        <th>№ зачетки</th>
+                        <th>Оценка</th>
+                        <th>Подпись</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>1</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>2</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>3</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>4</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>5</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>6</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>7</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>8</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>9</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                    <tr><td>10</td><td>_______________</td><td>_______________</td><td>_____</td><td></td></tr>
+                </tbody>
+            </table>
+            
+            <div style="margin-top: 30px;">
+                <p>Экзаменатор: ____________________ /_______________/</p>
+                <p>Заведующий кафедрой: ____________________ /_______________/</p>
+            </div>
+        `;
+    }
+    
+    // Генерация статистического отчёта
+    function generateStatReportHTML(grades, dateFrom, dateTo) {
+        const total = grades.length;
+        const avg = (grades.reduce((sum, g) => sum + g.grade, 0) / total).toFixed(2) || 0;
+        const excellent = grades.filter(g => g.grade === 5).length;
+        const good = grades.filter(g => g.grade === 4).length;
+        const satisfactory = grades.filter(g => g.grade === 3).length;
+        const unsatisfactory = grades.filter(g => g.grade === 2).length;
+        
+        return `
+            <h3>Статистика за период</h3>
+            <table class="report-table">
+                <tr><th>Показатель</th><th>Значение</th></tr>
+                <tr><td>Всего оценок</td><td>${total}</td></tr>
+                <tr><td>Средний балл</td><td>${avg}</td></tr>
+                <tr><td>Отлично (5)</td><td>${excellent}</td></tr>
+                <tr><td>Хорошо (4)</td><td>${good}</td></tr>
+                <tr><td>Удовлетворительно (3)</td><td>${satisfactory}</td></tr>
+                <tr><td>Неудовлетворительно (2)</td><td>${unsatisfactory}</td></tr>
+                <tr><td>Успеваемость</td><td>${((total - unsatisfactory) / total * 100).toFixed(1)}%</td></tr>
+                <tr><td>Качество знаний</td><td>${((excellent + good) / total * 100).toFixed(1)}%</td></tr>
+            </table>
+            
+            <h4 style="margin-top: 20px;">Распределение по дням</h4>
+            <table class="report-table">
+                <thead><tr><th>Дата</th><th>Количество оценок</th></tr></thead>
+                <tbody>
+        `;
+    }
+    
+    // Показать результат отчёта
+    function showReport(title, content) {
+        document.getElementById('reportResultTitle').textContent = title;
+        document.getElementById('reportResultContent').innerHTML = content;
+        document.getElementById('reportResult').style.display = 'block';
+        
+        // Прокрутка к результату
+        document.getElementById('reportResult').scrollIntoView({behavior: 'smooth'});
+    }
+    
+    // Печать отчёта
+    function printReport() {
+        const content = document.getElementById('reportResultContent').innerHTML;
+        const title = document.getElementById('reportResultTitle').textContent;
+        
+        const printWindow = window.open('', '_blank');
+        printWindow.document.write(`
+            <html>
+                <head>
+                    <title>${title}</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; padding: 20px; }
+                        table { border-collapse: collapse; width: 100%; }
+                        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                        th { background: #f2f2f2; }
+                        h2, h3 { text-align: center; }
+                        .report-table { margin-top: 20px; }
+                    </style>
+                </head>
+                <body>
+                    <h2>${title}</h2>
+                    ${content}
+                </body>
+            </html>
+        `);
+        printWindow.document.close();
+        printWindow.print();
+    }
+    
+    // Экспорт отчёта (имитация)
+    function exportReport() {
+        alert('Функция экспорта в Excel будет доступна в следующей версии');
+    }
+    
+    // Инициализация
+    loadReportData();
+</script>
+
+<style>
+    .report-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+    }
+    
+    .report-table th,
+    .report-table td {
+        border: 1px solid #ddd;
+        padding: 8px;
+        text-align: left;
+    }
+    
+    .report-table th {
+        background: #2c3e50;
+        color: white;
+    }
+    
+    .report-table tr:nth-child(even) {
+        background: #f9f9f9;
+    }
+    
+    .report-table tr:hover {
+        background: #f5f5f5;
+    }
+</style>
+{% endblock %}
